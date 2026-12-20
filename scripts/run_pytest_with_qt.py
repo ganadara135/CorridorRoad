@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-
-import pytest
-
 
 def _configure_qt_test_runtime():
     """Create QApplication and replace modal message boxes for unattended tests."""
@@ -27,6 +23,10 @@ def _configure_qt_test_runtime():
 
 
 def main(argv: list[str] | None = None) -> int:
+    # FreeCAD initialization can replace names in __main__ during Qt setup.
+    import sys
+    import pytest
+
     app = _configure_qt_test_runtime()
     exit_code = int(pytest.main(list(argv if argv is not None else sys.argv[1:])))
     if app is not None:

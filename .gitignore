@@ -2,6 +2,7 @@
 # SPDX-FileNotice: Part of the Corridor Road addon.
 
 # Python
+.dev-py313/
 __pycache__/
 *.pyc
 *.pyo

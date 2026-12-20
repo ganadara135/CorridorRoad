@@ -32,7 +32,7 @@ Practical engineering scope:
 powershell -ExecutionPolicy Bypass -File tests/regression/run_practical_scope_smokes.ps1
 ```
 
-The runners resolve FreeCAD from an explicit parameter, `FREECAD_BIN`, `PATH`, or common install locations, in that order. Run `scripts/check_freecad_environment.ps1` to verify the selected installation.
+The runners check an explicit parameter, then `FREECAD_BIN`, and default to `C:\FreeCAD\26.3\bin` when neither is set. Run `scripts/check_freecad_environment.ps1` to verify the selected installation.
 
 The environment check and maintained runners stop before testing when more than one `CorridorRoad` or `Corridor-Road` workbench exists under the active FreeCAD `Mod` directory. They do not remove or rename duplicate installations automatically.
 
@@ -41,7 +41,7 @@ The environment check and maintained runners stop before testing when more than 
 Local development dependencies are listed in `requirements-dev.txt`. Install them into the selected FreeCAD Python environment when needed:
 
 ```powershell
-& "$env:FREECAD_BIN\python.exe" -m pip install -r requirements-dev.txt
+& "C:\FreeCAD\26.3\bin\python.exe" -m pip install --prefix .dev-py313 -r requirements-dev.txt
 ```
 
 Run a single local validation tier:
