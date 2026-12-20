@@ -33,20 +33,19 @@ Use FreeCAD Python for tests that depend on FreeCAD modules.
 
 Development environment:
 
-- FreeCAD version: `1.1.1`
+- FreeCAD version: `26.3.0`
 - Workbench path: clone the repository under the active FreeCAD `Mod` directory
 - Set `FREECAD_BIN` to the FreeCAD `bin` directory on each development computer
 - Run `scripts/check_freecad_environment.ps1` to validate GUI, command-line, and Python executables
 
-Preferred local path:
+Run from the repository root in PowerShell with the FreeCAD 26.3 Portable runtime.
 
 ```powershell
-& "$env:FREECAD_BIN\python.exe" tests/contracts/v1/test_earthwork_review_handoff.py
+& "C:\FreeCAD\26.3\bin\python.exe" -m pip install --prefix .dev-py313 -r requirements-dev.txt
+.\scripts\check_freecad_environment.ps1
+.\scripts\run_local_validation.ps1 -Tier Full
 ```
 
-Prefer focused contract and service tests over UI-only manual checking.
+Full runs compilation, lint, Architecture and Contracts. Verify GUI changes separately in FreeCAD. The former standalone smoke runners were retired.
 
-## Release Notes
-
-For `1.0.0`, see:
-
+See the [development handoff](https://github.com/ganadara135/CorridorRoad/blob/main/docsV1/SESSION_HANDOFF_1220.md).

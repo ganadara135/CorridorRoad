@@ -297,3 +297,7 @@ If a Subassembly preset change does not appear in generated surfaces:
 3. Rebuild Applied Sections.
 4. Rebuild Build Corridor.
 5. Check Subassembly guided review rows for preset status counts and surface roles.
+
+## Tight bends in the 1.1.4 candidate
+
+Check the daylight quality rows after rebuilding. `daylight_clip_tie` identifies a run tied to verified terrain. `daylight_clip_fallback` retains the clip when terrain coverage, design ownership or triangle orientation prevents a safe tie. Inspect the reported side and station range before export.

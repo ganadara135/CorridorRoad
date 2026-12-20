@@ -78,6 +78,8 @@ Important v1 references:
 
 ## Latest Release
 
+The development branch is preparing 1.1.4. See [the change log](CHANGELOG.md) for candidate fixes.
+
 - Current release: `v1.1.3`
 - Release date: `2026-11-23`
 - GitHub Release: https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3
@@ -158,7 +160,7 @@ Current toolbar order is organized around the v1 workflow:
 FreeCAD version policy:
 
 - minimum package compatibility: FreeCAD `1.0.3`
-- recommended and validated: FreeCAD `1.1.1`
+- development and validation runtime: FreeCAD `26.3.0` Portable
 - Python `3.10+`
 
 ## Release And Versioning Policy
