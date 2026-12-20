@@ -97,8 +97,32 @@ def test_applied_section_frame_reports_the_held_elevation_as_a_fallback() -> Non
     assert any("profile_station_out_of_range" in row for row in section_frame.source_diagnostic_rows)
 
 
-def test_station_past_the_alignment_is_not_given_a_source_frame() -> None:
-    frame = Centerline3DFrameService().resolve_station(CENTERLINE, 210.0, alignment=ALIGNMENT, profile=PROFILE)
+@pytest.mark.parametrize("station", [-10.0, 210.0])
+@pytest.mark.parametrize("profile", [PROFILE, None])
+def test_outside_alignment_blocks_offset_and_applied_section(station, profile) -> None:
+    frame = Centerline3DFrameService().resolve_station_offset(
+        CENTERLINE, station, 5.0, alignment=ALIGNMENT, profile=profile,
+    )
+    assert frame.status == "blocked"
+    diagnostic, = frame.diagnostic_rows
+    assert diagnostic.startswith(f"error|alignment_station_out_of_range|{station:.3f}|")
+    assert "Alignment range [0.000, 200.000]" in diagnostic
+    with pytest.raises(RuntimeError, match="alignment_station_out_of_range"):
+        AppliedSectionService._build_frame(
+            station=station, alignment_id=ALIGNMENT.alignment_id, alignment_result=None,
+            profile_result=None, centerline_frame=frame,
+        )
 
+
+def test_rounded_alignment_end_still_uses_the_profile_fallback() -> None:
+    frame = Centerline3DFrameService().resolve_station(
+        CENTERLINE, 200.0000000004, alignment=ALIGNMENT, profile=PROFILE,
+    )
+    assert frame.status == "warning"
+    assert frame.source_mode == "alignment_profile_fallback"
+
+
+def test_result_only_lookup_does_not_infer_alignment_limits_from_profile_rows() -> None:
+    frame = Centerline3DFrameService().resolve_station(CENTERLINE, 180.0)
+    assert frame.status == "warning"
     assert frame.source_mode == "centerline3d_result"
-    assert any("alignment_source_not_resolved" in row for row in frame.diagnostic_rows)

@@ -64,6 +64,9 @@ def test_sample_range_merges_extra_stations_without_duplicates() -> None:
     assert [row.station for row in result.rows] == [0.0, 30.0, 40.0, 55.0, 60.0, 80.0]
     assert result.rows[2].source_reason == "extra_station"
     assert result.rows[3].source_reason == "extra_station"
+    assert result.status == "partial"
+    assert "STA 100.000" in result.notes
+    assert "Alignment range [0.000, 80.000]" in result.notes
 
 
 def test_sample_range_invalid_interval_returns_error() -> None:
@@ -77,6 +80,16 @@ def test_sample_range_invalid_interval_returns_error() -> None:
     assert result.status == "error"
     assert result.rows == []
     assert "greater than zero" in result.notes
+
+
+def test_range_outside_alignment_reports_both_limits_without_partial_samples() -> None:
+    result = AlignmentStationSamplingService().sample_range(
+        alignment=_two_element_alignment(), station_start=-5.0, station_end=85.0, interval=10.0,
+    )
+    assert result.status == "error"
+    assert result.rows == []
+    assert "STA -5.000" in result.notes and "STA 85.000" in result.notes
+    assert "Alignment range [0.000, 80.000]" in result.notes
 
 
 def test_sample_alignment_without_geometry_returns_empty() -> None:

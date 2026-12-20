@@ -853,7 +853,7 @@ def plan_cross_section_text_layout(
     bounds: tuple[float, float, float, float] | None = None,
     max_lanes: int = 8,
 ) -> list[dict[str, object]]:
-    """Place text candidates while avoiding simple screen-space overlaps."""
+    """Place labels in priority order. Overflow remains available in Drawing Labels."""
 
     placed: list[dict[str, object]] = []
     ordered = sorted(
@@ -867,6 +867,8 @@ def plan_cross_section_text_layout(
         width = max(1.0, float(candidate.get("width", 1.0) or 1.0))
         height = max(1.0, float(candidate.get("height", 1.0) or 1.0))
         preferred_direction = -1.0 if float(candidate.get("preferred_direction", -1.0) or -1.0) < 0.0 else 1.0
+        if bounds and (width > bounds[2] - bounds[0] or height > bounds[3] - bounds[1]):
+            continue
         best_row = None
         best_lane = 0
         for lane_index, lane_offset in enumerate(lane_offsets):
@@ -881,9 +883,8 @@ def plan_cross_section_text_layout(
                 best_row = proposed
                 best_lane = lane_index
                 break
-            best_row = proposed
-            best_lane = lane_index
-        best_row = dict(best_row or candidate)
+        if best_row is None:
+            continue
         best_row["lane"] = best_lane
         placed.append(best_row)
     placed.sort(key=lambda row: int(row.get("order", 0) or 0))
@@ -942,6 +943,16 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
         super().__init__()
         self.rows = list(rows or [])
         self.drawing_payload = drawing_payload
+        self._hovered = None
+        self._widths = sorted(
+            (d for d in self._dimension_rows() if d.kind != "overall_width"),
+            key=lambda d: d.start_offset + d.end_offset,
+        )
+        # The mapper also labels each span. Show it once in the dimension key.
+        spans = {(d.role, d.label, (d.start_offset + d.end_offset) / 2) for d in self._widths}
+        self._annotations = [
+            row for row in self._label_rows() if (row.role, row.text, row.offset) not in spans
+        ]
         self._view_bounds = None
         self._last_auto_bounds = None
         self._pan_last_pos = None
@@ -978,7 +989,8 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
             axis_pen = QtGui.QPen(QtGui.QColor("#6f7f8f"))
             axis_pen.setWidth(1)
             painter.setPen(axis_pen)
-            self._draw_axis_labels(painter, plot, x_min, x_max, y_min, y_max)
+            painter.save()
+            painter.setClipRect(plot)
             self._draw_centerline(painter, plot, x_min, x_max, y_min, y_max)
 
             for row in drawable_rows:
@@ -995,9 +1007,11 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
                     painter.drawLine(scaled_points[index], scaled_points[index + 1])
                 if row.get("closed") and len(scaled_points) > 2:
                     painter.drawLine(scaled_points[-1], scaled_points[0])
+            painter.restore()
             self._draw_dimensions(painter, plot, x_min, x_max, y_min, y_max)
             self._draw_labels(painter, plot, x_min, x_max, y_min, y_max)
-            self._draw_overall_banner(painter, rect)
+            painter.setPen(QtGui.QColor("#a2b6c6"))
+            self._draw_axis_labels(painter, plot, x_min, x_max, y_min, y_max)
         finally:
             painter.end()
 
@@ -1060,6 +1074,12 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
                 return
         except Exception:
             pass
+        point = QtCore.QPointF(self._event_position(event)).toPoint()
+        hovered = next((dim for box, dim in self._dimension_cells() if box.contains(point)), None)
+        if hovered is not self._hovered:
+            self._hovered = hovered
+            self.setToolTip(f"{hovered.label}: {hovered.value:.3f} {hovered.unit}" if hovered else "")
+            self.update()
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):  # noqa: N802 - Qt override name
@@ -1083,8 +1103,35 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
             pass
         self.update()
 
+    def _column_count(self):
+        metrics = self.fontMetrics()
+        cell = max((metrics.horizontalAdvance(f"{d.label}   {d.value:.3f} {d.unit}") for d in self._widths), default=0)
+        return max(1, min(4, (self.width() - 16) // (cell + 16)))
+
+    def _label_lanes(self):
+        # Narrow docks need separate rows for central and lateral callouts.
+        return min(len(self._annotations), 8 if self._column_count() < 3 else 5)
+
+    def _margins(self):
+        height = self.fontMetrics().height()
+        columns = self._column_count()
+        rows = (len(self._widths) + columns - 1) // columns
+        return 2 * (height + 4) + self._label_lanes() * (height + 5) + 18, rows * (height + 6) + height + 40
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        top, bottom = self._margins()
+        self.setMinimumHeight(max(520, top + bottom + 170))
+
     def _plot_rect(self):
-        return self.rect().adjusted(64, 104, -64, -142)
+        top, bottom = self._margins()
+        return self.rect().adjusted(12, top, -12, -bottom)
+
+    def leaveEvent(self, event):  # noqa: N802
+        self._hovered = None
+        self.setToolTip("")
+        self.update()
+        super().leaveEvent(event)
 
     def _current_view_bounds(self, drawable_rows: list[dict[str, object]]) -> tuple[float, float, float, float]:
         auto_bounds = self._auto_view_bounds(drawable_rows)
@@ -1094,10 +1141,10 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
     def _auto_view_bounds(self, drawable_rows: list[dict[str, object]]) -> tuple[float, float, float, float]:
         x_values = [point[0] for row in drawable_rows for point in row["points"]]
         y_values = [point[1] for row in drawable_rows for point in row["points"]]
-        x_values.extend(self._label_offsets())
-        y_values.extend(self._label_elevations())
+        x_values.extend(row.offset for row in self._annotations)
+        y_values.extend(row.elevation for row in self._annotations)
         x_values.extend(self._dimension_offsets())
-        y_values.extend(self._dimension_elevations())
+
         x_min, x_max = min(x_values), max(x_values)
         y_min, y_max = min(y_values), max(y_values)
         if abs(x_max - x_min) < 1e-9:
@@ -1210,12 +1257,6 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
     def _dimension_rows(self) -> list[object]:
         return list(getattr(self.drawing_payload, "dimension_rows", []) or [])
 
-    def _label_offsets(self) -> list[float]:
-        return [float(getattr(row, "offset", 0.0) or 0.0) for row in self._label_rows()]
-
-    def _label_elevations(self) -> list[float]:
-        return [float(getattr(row, "elevation", 0.0) or 0.0) for row in self._label_rows()]
-
     def _dimension_offsets(self) -> list[float]:
         values = []
         for row in self._dimension_rows():
@@ -1226,9 +1267,6 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
                 ]
             )
         return values
-
-    def _dimension_elevations(self) -> list[float]:
-        return [float(getattr(row, "baseline_elevation", 0.0) or 0.0) for row in self._dimension_rows()]
 
     def _draw_centerline(
         self,
@@ -1249,227 +1287,110 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
         painter.setPen(pen)
         painter.drawLine(top, bottom)
 
-    def _draw_labels(
-        self,
-        painter,
-        plot,
-        x_min: float,
-        x_max: float,
-        y_min: float,
-        y_max: float,
-    ) -> None:
-        if not self._label_rows():
-            return
-        font = painter.font()
-        font.setPointSize(max(7, font.pointSize() - 1))
-        painter.setFont(font)
-        metrics = QtGui.QFontMetrics(font)
+    def _label_layout(self, plot, bounds):
+        # Reserve a separate band so labels never obscure the road or dimension ticks.
+        metrics = self.fontMetrics()
+        step = metrics.height() + 5
         candidates = []
-        for index, row in enumerate(self._label_rows()):
-            offset = float(getattr(row, "offset", 0.0) or 0.0)
-            elevation = float(getattr(row, "elevation", 0.0) or 0.0)
-            point = self._scale_point((offset, elevation), plot, x_min, x_max, y_min, y_max)
-            text = str(getattr(row, "text", "") or "")
-            value = str(getattr(row, "value", "") or "")
-            role = str(getattr(row, "role", "") or "")
-            if role.startswith("subassembly:"):
-                subassembly_font = QtGui.QFont(font)
-                subassembly_font.setPointSize(max(7, font.pointSize() - 1))
-                painter.setFont(subassembly_font)
-                painter.setPen(QtGui.QPen(self._label_color(role)))
-                self._draw_rotated_text(
-                    painter,
-                    point + QtCore.QPointF(-4.0, -8.0),
-                    f"{text} {value}".strip(),
-                    -90.0,
-                )
-                painter.setFont(font)
+        lanes = self._label_lanes()
+        for index, row in enumerate(self._annotations):
+            point = self._scale_point((row.offset, row.elevation), plot, *bounds)
+            if not QtCore.QRectF(plot).contains(point):
                 continue
-            if value:
-                text = f"{text} {value}"
+            text = f"{row.text} {row.value}".strip()
             if not text:
                 continue
-            width = float(metrics.horizontalAdvance(text)) if hasattr(metrics, "horizontalAdvance") else float(metrics.width(text))
-            height = float(metrics.height())
-            if offset < 0.0:
-                text_x = float(point.x()) - width - 6.0
-            else:
-                text_x = float(point.x()) + 6.0
-            candidates.append(
-                {
-                    "order": index,
-                    "text": text,
-                    "x": text_x,
-                    "y": float(point.y()) - height - 4.0,
-                    "width": width,
-                    "height": height,
-                    "priority": index,
-                    "preferred_direction": -1.0,
-                }
-            )
-        placed_rows = plan_cross_section_text_layout(
-            candidates,
-            min_gap=3.0,
-            vertical_step=max(10.0, float(metrics.height()) + 2.0),
-            bounds=(
-                float(plot.left()) + 2.0,
-                float(plot.top()) + 2.0,
-                float(plot.right()) - 2.0,
-                float(plot.bottom()) - 2.0,
-            ),
+            width = metrics.horizontalAdvance(text) + 8
+            x = point.x() - width / 2
+            if row.offset < 0:
+                x -= width / 3
+            elif row.offset > 0:
+                x += width / 3
+            candidates.append({
+                "order": index, "text": text, "role": row.role, "anchor": point,
+                "x": x, "y": plot.top() - step - 5,
+                "width": width, "height": metrics.height(), "priority": index,
+            })
+        return plan_cross_section_text_layout(
+            candidates, min_gap=2, vertical_step=step, max_lanes=2 * lanes - 1,
+            bounds=(8, plot.top() - lanes * step - 5, self.width() - 8, plot.top() - 5),
         )
-        for row in placed_rows:
-            painter.setPen(QtGui.QPen(self._label_color(str(row.get("role", "") or ""))))
-            painter.drawText(
-                QtCore.QPointF(float(row.get("x", 0.0) or 0.0), float(row.get("y", 0.0) or 0.0) + float(row.get("height", 0.0) or 0.0)),
-                str(row.get("text", "") or ""),
-            )
 
-    def _draw_dimensions(
-        self,
-        painter,
-        plot,
-        x_min: float,
-        x_max: float,
-        y_min: float,
-        y_max: float,
-    ) -> None:
-        if not self._dimension_rows():
-            return
+    def _draw_labels(self, painter, plot, *bounds):
+        labels = self._label_layout(plot, bounds)
+        for row in labels:
+            point = row["anchor"]
+            painter.setPen(QtGui.QColor("#40596b"))
+            painter.drawLine(QtCore.QPointF(row["x"] + row["width"] / 2, row["y"] + row["height"]), point)
+            painter.setPen(QtCore.Qt.NoPen)
+            painter.setBrush(self._label_color(row["role"]))
+            painter.drawEllipse(point, 2.5, 2.5)
+        for row in labels:
+            box = QtCore.QRectF(row["x"], row["y"], row["width"], row["height"])
+            painter.fillRect(box, QtGui.QColor("#101821"))
+            painter.setPen(self._label_color(row["role"]))
+            painter.drawText(box, int(QtCore.Qt.AlignCenter), row["text"])
+
+    def _dimension_cells(self):
+        # Keep spans in offset order, reading down each column from the left.
+        columns = self._column_count()
+        rows = (len(self._widths) + columns - 1) // columns
+        step = self.fontMetrics().height() + 6
+        width = (self.width() - 16) // columns
+        for i, dim in enumerate(self._widths):
+            col, line = divmod(i, rows)
+            box = QtCore.QRect(8 + col * width, self.height() - 8 - (rows - line) * step, width, step)
+            yield box, dim
+
+    def _draw_dimensions(self, painter, plot, *bounds):
+        metrics = self.fontMetrics()
+        center = int(QtCore.Qt.AlignVCenter)
+        y = plot.bottom() + metrics.height() + 14
+        painter.save()
+        painter.setClipRect(plot.left(), y - 6, plot.width(), 13)
+        for dim in self._widths:
+            start = self._scale_point((dim.start_offset, 0), plot, *bounds).x()
+            end = self._scale_point((dim.end_offset, 0), plot, *bounds).x()
+            painter.setPen(self._dimension_color(dim.kind, dim.role))
+            painter.drawLine(QtCore.QPointF(start, y), QtCore.QPointF(end, y))
+            for x in (start, end):
+                painter.drawLine(QtCore.QPointF(x, y - 4), QtCore.QPointF(x, y + 4))
+        painter.restore()
+        for box, dim in self._dimension_cells():
+            if dim is self._hovered:
+                painter.fillRect(box, QtGui.QColor("#284559"))
+                start = self._scale_point((dim.start_offset, 0), plot, *bounds).x()
+                end = self._scale_point((dim.end_offset, 0), plot, *bounds).x()
+                band = QtCore.QRectF(min(start, end), plot.top(), abs(end - start), plot.height())
+                painter.fillRect(band.intersected(QtCore.QRectF(plot)), QtGui.QColor(94, 207, 255, 65))
+            elif (box.y() // box.height()) % 2:
+                painter.fillRect(box, QtGui.QColor("#162430"))
+            value = f"{dim.value:.3f} {dim.unit}".strip()
+            inner = box.adjusted(6, 0, -6, 0)
+            available = max(0, inner.width() - metrics.horizontalAdvance(value) - 6)
+            painter.setPen(self._dimension_color(dim.kind, dim.role))
+            painter.drawText(inner, center | int(QtCore.Qt.AlignLeft), metrics.elidedText(dim.label, QtCore.Qt.ElideRight, available))
+            painter.drawText(inner, center | int(QtCore.Qt.AlignRight), value)
+
+    def _draw_station_title(self, painter, rect):
+        painter.save()
         font = painter.font()
-        font.setPointSize(max(7, font.pointSize() - 1))
+        font.setBold(True)
         painter.setFont(font)
-        metrics = QtGui.QFontMetrics(font)
-        text_candidates = []
-        for row in self._dimension_rows():
-            start = float(getattr(row, "start_offset", 0.0) or 0.0)
-            end = float(getattr(row, "end_offset", 0.0) or 0.0)
-            baseline = float(getattr(row, "baseline_elevation", 0.0) or 0.0)
-            kind = str(getattr(row, "kind", "") or "")
-            role = str(getattr(row, "role", "") or "")
-            color = self._dimension_color(kind, role)
-            pen = QtGui.QPen(color)
-            pen.setWidth(2 if kind == "overall_width" else 1)
-            painter.setPen(pen)
-            start_point = self._scale_point((start, baseline), plot, x_min, x_max, y_min, y_max)
-            end_point = self._scale_point((end, baseline), plot, x_min, x_max, y_min, y_max)
-            painter.drawLine(start_point, end_point)
-            tick = 7.0 if kind == "overall_width" else 5.0
-            painter.drawLine(start_point + QtCore.QPointF(0.0, -tick), start_point + QtCore.QPointF(0.0, tick))
-            painter.drawLine(end_point + QtCore.QPointF(0.0, -tick), end_point + QtCore.QPointF(0.0, tick))
-            value = float(getattr(row, "value", 0.0) or 0.0)
-            unit = str(getattr(row, "unit", "") or "")
-            label = str(getattr(row, "label", "") or "").strip()
-            mid = self._scale_point(((start + end) * 0.5, baseline), plot, x_min, x_max, y_min, y_max)
-            if kind == "subassembly_width":
-                painter.setPen(QtGui.QPen(color))
-                section_y = self._section_elevation_at_offset((start + end) * 0.5)
-                section_point = self._scale_point(((start + end) * 0.5, section_y), plot, x_min, x_max, y_min, y_max)
-                painter.drawLine(section_point, mid)
-                painter.drawLine(section_point + QtCore.QPointF(-7.0, 0.0), section_point + QtCore.QPointF(7.0, 0.0))
-                self._draw_rotated_text(
-                    painter,
-                    QtCore.QPointF(float(mid.x()) - 4.0, min(float(section_point.y()), float(mid.y())) - 6.0),
-                    f"{label} {value:.3f} {unit}".strip(),
-                    -90.0,
-                )
-                continue
-            text = f"{label}: {value:.3f} {unit}".strip(": ")
-            width = float(metrics.horizontalAdvance(text)) if hasattr(metrics, "horizontalAdvance") else float(metrics.width(text))
-            height = float(metrics.height())
-            text_candidates.append(
-                {
-                    "order": len(text_candidates),
-                    "text": text,
-                    "x": float(mid.x()) - (0.5 * width),
-                    "y": float(mid.y()) - height - 4.0,
-                    "width": width,
-                    "height": height,
-                    "priority": len(text_candidates),
-                    "preferred_direction": 1.0,
-                }
-            )
-        placed_rows = plan_cross_section_text_layout(
-            text_candidates,
-            min_gap=3.0,
-            vertical_step=max(10.0, float(metrics.height()) + 2.0),
-            bounds=(
-                float(plot.left()) + 2.0,
-                float(plot.top()) + 2.0,
-                float(plot.right()) - 2.0,
-                float(plot.bottom()) - 2.0,
-            ),
-        )
-        for row in placed_rows:
-            painter.setPen(QtGui.QPen(QtGui.QColor("#c7b26a")))
-            painter.drawText(
-                QtCore.QPointF(float(row.get("x", 0.0) or 0.0), float(row.get("y", 0.0) or 0.0) + float(row.get("height", 0.0) or 0.0)),
-                str(row.get("text", "") or ""),
-            )
-
-    def _draw_station_title(self, painter, rect) -> None:
-        station_label = str(getattr(self.drawing_payload, "station_label", "") or "").strip()
-        if not station_label:
-            return
-        painter.save()
-        font = QtGui.QFont(painter.font())
-        font.setPointSize(max(28, font.pointSize() + 24))
-        font.setWeight(QtGui.QFont.Light)
-        painter.setFont(font)
-        painter.setPen(QtGui.QPen(QtGui.QColor("#bfd6ff")))
-        painter.drawText(rect.left() + 92, rect.top() + 76, station_label)
+        metrics = painter.fontMetrics()
+        title = str(getattr(self.drawing_payload, "station_label", "") or "")
+        overall = next((d for d in self._dimension_rows() if d.kind == "overall_width"), None)
+        width = f"Overall {overall.value:.3f} {overall.unit}" if overall else ""
+        box = rect.adjusted(10, 6, -10, 0)
+        box.setHeight(metrics.height() + 4)
+        stacked = metrics.horizontalAdvance(title + "    " + width) > box.width()
+        painter.setPen(QtGui.QColor("#bfd6ff"))
+        painter.drawText(box, int(QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft), title)
+        if stacked:
+            box.translate(0, box.height())
+        painter.setPen(QtGui.QColor("#9be7ac"))
+        painter.drawText(box, int(QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight), width)
         painter.restore()
-
-    def _draw_overall_banner(self, painter, rect) -> None:
-        overall_rows = [
-            row
-            for row in self._dimension_rows()
-            if str(getattr(row, "kind", "") or "") == "overall_width"
-        ]
-        if not overall_rows:
-            return
-        painter.save()
-        value = float(getattr(overall_rows[0], "value", 0.0) or 0.0)
-        unit = str(getattr(overall_rows[0], "unit", "") or "m")
-        text = f"Overall {value:.3f} {unit}".strip()
-        font = QtGui.QFont(painter.font())
-        font.setPointSize(max(30, font.pointSize() + 24))
-        font.setWeight(QtGui.QFont.Light)
-        painter.setFont(font)
-        painter.setPen(QtGui.QPen(QtGui.QColor("#9be7ac")))
-        metrics = QtGui.QFontMetrics(font)
-        width = float(metrics.horizontalAdvance(text)) if hasattr(metrics, "horizontalAdvance") else float(metrics.width(text))
-        painter.drawText(QtCore.QPointF(rect.center().x() - width * 0.5, rect.bottom() - 44.0), text)
-        painter.restore()
-
-    def _section_elevation_at_offset(self, offset: float) -> float:
-        best_row = None
-        for row in self._drawing_geometry_rows():
-            kind = str(row.get("kind", "") or "")
-            style_role = str(row.get("style_role", "") or "")
-            if kind == "subgrade" or style_role == "subgrade":
-                continue
-            if best_row is None or kind == "fg":
-                best_row = row
-                if kind == "fg":
-                    break
-        if best_row is None:
-            return 0.0
-        points = list(best_row.get("points", []) or [])
-        if not points:
-            return 0.0
-        target = float(offset)
-        points = sorted([(float(x), float(y)) for x, y in points], key=lambda item: item[0])
-        for (x0, y0), (x1, y1) in zip(points[:-1], points[1:]):
-            left = min(x0, x1)
-            right = max(x0, x1)
-            if target < left or target > right:
-                continue
-            if abs(x1 - x0) <= 1.0e-9:
-                return max(y0, y1)
-            ratio = (target - x0) / (x1 - x0)
-            return y0 + (y1 - y0) * ratio
-        return min(points, key=lambda item: abs(item[0] - target))[1]
 
     @staticmethod
     def _scale_point(point, plot, x_min: float, x_max: float, y_min: float, y_max: float):
@@ -1521,21 +1442,12 @@ class _SectionGeometryPreviewWidget(QtWidgets.QWidget):
         return QtGui.QColor("#f5f7fa")
 
     @staticmethod
-    def _draw_rotated_text(painter, point, text: str, angle: float) -> None:
-        if not str(text or "").strip():
-            return
-        painter.save()
-        painter.translate(point)
-        painter.rotate(float(angle))
-        painter.drawText(QtCore.QPointF(0.0, 0.0), str(text or ""))
-        painter.restore()
-
-    @staticmethod
     def _draw_axis_labels(painter, plot, x_min: float, x_max: float, y_min: float, y_max: float) -> None:
-        painter.drawText(plot.left(), plot.bottom() + 16, f"{x_min:.1f}")
-        painter.drawText(plot.right() - 48, plot.bottom() + 16, f"{x_max:.1f}")
-        painter.drawText(plot.left(), plot.top() - 6, f"z {y_max:.1f}")
-        painter.drawText(plot.left(), plot.bottom() - 4, f"z {y_min:.1f}")
+        metrics = painter.fontMetrics()
+        for text, x, right in ((f"{x_min:.1f}", plot.left(), False), (f"{x_max:.1f}", plot.right(), True)):
+            painter.drawText(x - (metrics.horizontalAdvance(text) if right else 0), plot.bottom() + metrics.ascent() + 3, text)
+        for text, y in ((f"z {y_max:.1f}", plot.top() + metrics.ascent() + 3), (f"z {y_min:.1f}", plot.bottom() - 4)):
+            painter.drawText(plot.left() + 4, y, text)
 
 
 class CrossSectionViewerTaskPanel:

@@ -1,12 +1,10 @@
 # FreeCAD 26.3 development handoff
 
-2026-12-20 · Parametric Road 1.1.3 · Windows Portable
-
-Read [the November handoff](SESSION_HANDOFF_1123.md) for the release history and open engineering work. This update covers local development and validation. The package compatibility floor remains FreeCAD 1.0.3. No changes were made to source models, evaluation, persistence, commands, geometry, output contracts or CI.
+Updated 2026-12-21 KST for Parametric Road 1.1.3 on Windows Portable.
 
 ## 1. Checkout
 
-The local checkout tracks [ganada_1220](https://github.com/ganadara135/CorridorRoad/tree/ganada_1220), created from `ganada_1123` at `333174e85a971102288762f0df18d71d0cf8d43f`. This environment update is limited to development tooling and documentation.
+Use [ganada_1220](https://github.com/ganadara135/CorridorRoad/tree/ganada_1220). The branch started at `333174e` and the portable setup landed in `4724f02`. The package minimum remains FreeCAD 1.0.3. See [the November handoff](SESSION_HANDOFF_1123.md) for release history. The decisions below supersede its open questions about daylight ties and station limits.
 
 ## 2. Runtime and setup
 
@@ -32,62 +30,37 @@ The session used official PyPI wheels with pip's `--no-index --find-links` becau
 - `scripts/check_freecad_environment.ps1` verifies the workbench location, runtime, Part, Qt widget creation and the version ranges in `requirements-dev.txt`.
 - `scripts/run_pytest_with_qt.py` keeps pytest and sys local to main. The earlier runner lost its global pytest binding during FreeCAD/Qt startup.
 
-## 3. Validation
+## 3. Current validation
+
+From the workbench root in PowerShell, run the complete local checks with the bundled Python.
 
 ```powershell
-. .\scripts\freecad_environment.ps1
-$env:FREECAD_BIN = Resolve-FreeCADBin
 $env:QT_QPA_PLATFORM = 'offscreen'
-& "C:\FreeCAD\26.3\bin\python.exe" scripts/run_pytest_with_qt.py tests/architecture tests/contracts -q -rs -p no:cacheprovider
-.\tests\regression\run_short_term_smokes.ps1
-.\tests\regression\run_practical_scope_smokes.ps1
-.\tests\regression\run_loft_retirement_gate_smokes.ps1
-Remove-Item Env:QT_QPA_PLATFORM
+try {
+    .\scripts\run_local_validation.ps1 -Tier Full
+} finally {
+    Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+}
 ```
 
-| Check | Result |
-| --- | --- |
-| Environment | Passed, including a native Windows Qt widget |
-| Architecture | 9 passed |
-| Contracts, all modules | 1,210 passed, 11 pre-existing Watertight Solid skips |
-| Short term | 5 passed, including save, reopen, rebuild and unit policies |
-| Practical scope | 2 passed, covering T, cross and single-lane roundabout cases |
-| Loft retirement gate | 2 passed, including the repeated tree check |
+The combined 26.3 run on December 21 collected 1,273 cases. Architecture passed 9 and Contracts passed 1,253. All 11 skips are explicit Watertight Solid deferrals under milestone M8. There were no errors or failures. The GUI checks below ran separately.
 
-The workflow smoke preserved 352 design, 352 subgrade and 492 daylight facets. FreeCADCmd warned that it could not write user.cfg and system.cfg in this session. Preference persistence remains unverified. See section 5 for the separate GUI run.
+The Short-term, Practical Scope and Loft Retirement Gate runners, their standalone scripts and VS Code tasks were retired on December 21. Full now runs compilation, flake8, Architecture and Contracts. ContractsFull runs all contract modules. The Contracts tier alone omits the three slow modules listed in the validation script. Older execution records refer to removed files. The last committed runner versions are available at `4724f02`. The current suite does not provide identical end-to-end coverage of the retired scripts.
 
-## 4. Existing FreeCAD 1.1 documents
+## 4. Engineering changes
 
-Two local fixtures from `C:\Temp` were copied to a separate scratch directory. Both reported schema 4 and program version 1.1R20260928. The original files matched their untouched input copies by SHA-256 after testing.
+- Full Set Road now resolves the left and right sidewalk and trapezoidal ditch definitions. Cross Section separates labels and width cells and supports hover details. Check the preview at STA 0, 20 and 80 m and use Next.
+- A new sample Profile follows the linked Alignment station limits. It scales the PVI, vertical curve and elevation differences together to preserve grades. Existing user-authored profiles remain unchanged.
+- Stations beyond a known Alignment extent block frame placement. A requested range outside the limits returns an error. Invalid extra stations are excluded and reported alongside valid rows. Applied Sections reports the offending values and allowed range even when the stored centerline is stale. Within the Alignment, stations outside the Profile retain the plan frame, nearest elevation and zero grade with a warning.
+- Daylight surface generation reconstructs clipped runs between verified existing-ground hits. A folded strip can widen its anchors within one slope reach on each side. Source Applied Sections stay unchanged. Inspect `daylight_clip_tie` and `daylight_clip_fallback` in the surface quality rows. Missing terrain, insufficient anchors, incompatible breaklines, ownership boundaries or unsafe triangles can leave the original clip in place. Review these areas before export.
 
-| Fixture | Objects | Meshes | Compared Json/Id strings | Rebuilt stages |
-| --- | ---: | ---: | ---: | --- |
-| General road 1014 | 93 | 10 | 107 | Stations, 3D Centerline, Applied Sections, Build Parametric |
-| Drainage Save check | 92 | 10 | 98 | Drainage |
+## 5. Windows GUI checks and limits
 
-For each input, open the copy, recompute, save under a new name, close, reopen and recompute. Compare object names, types, proxy class names, face counts, selected string values and mesh point/facet counts. These checks matched across the 26.3 round trip. No missing or invalid document objects were observed. Rebuild Downstream then completed in memory on each reopened copy.
+FreeCAD 26.3 ran with the Windows Qt platform on a new road with an R120 m alignment and 20 m transitions. The project used terrain, a sample Profile, 20 m Stations, 3D Centerline, Superelevation, Full Set Road, Basic Road regions and Drainage. Build Sections and Build Parametric produced 83 objects and 352 design, 352 subgrade and 466 daylight facets.
 
-**Open mesh issue.** FreeCAD reported mesh defects and neighborhood repairs on load. The following four meshes in each file returned true from `Mesh.hasNonManifolds()` on first load, after reopening and after Rebuild Downstream.
+- Plan/Profile reported seven successful bridge checks and no warnings or errors after the end station matched 174.925 m. Ground sampling returned 14 of 14 hits.
+- Cross Section showed 20 width cells at STA 20. The preview was checked at widths from 280 to 860 pixels. Closing the viewer preserved the object names and 95 selected JSON and ID values.
+- In a disposable test document, station inputs of -10.000 and 184.925 m blocked Build Sections and showed the allowed range of 0.000 to 174.925 m. Restoring valid inputs cleared the errors.
+- An independent R8 m, 45-degree test mesh tied six clipped rows and had 180 facets. FreeCAD found no non-manifold edges or self-intersections. Contract cases also cover mirrored turns, cut and fill, supplemental rows and 90-degree bends.
 
-- `V1CorridorDesignSurfacePreview`
-- `V1CorridorRegionSurface_region_1`
-- `V1CorridorRegionSurface_region_1_drainage`
-- `V1CorridorDrainageSurfacePreview`
-
-Reproduce in the FreeCAD console with a copy open.
-
-```python
-print([o.Name for o in App.ActiveDocument.Objects if o.isDerivedFrom("Mesh::Feature") and o.Mesh.hasNonManifolds()])
-```
-
-The checks establish document restoration and selected data stability. They do not establish geometric equivalence to the 1.1 runtime or the cause of the mesh defects. Compare the same inputs in the old runtime before attributing them to 26.3. Inspect the design/drainage shared boundary and verify the surfaces before production export. Keep original files separate.
-
-## 5. Windows GUI verification on a new road
-
-FreeCAD.exe 26.3.0 ran twice with the Windows Qt platform. Each run started with a new document, using the build portion of `tests/regression/smoke_v1_workflow.py` without saving or opening FCStd files. The legacy issues in section 4 are outside the current work scope.
-
-- Parametric Road activated with all 24 workflow commands registered, 10 submenus and 22 visible toolbar actions.
-- Project Setup, Plan/Profile, Cross Section, Drainage Review and Earthwork Balance opened and closed through the GUI. Next was exercised in Cross Section and Earthwork Balance. After each close, the 83 object names and 95 selected JSON/ID string values were unchanged.
-- Plan/Profile warned about one profile station beyond the alignment. Drainage reported three warnings and zero errors. Earthwork displayed 22 windows.
-- Cross Section rendered a drawing with overlapping labels and reported a blocked result. Diagnostic rows at 0, 20 and 80 m reported missing left and right definitions for `sidewalk-basic` and `ditch-trapezoid`. Check how the full-set road preset resolves these definitions before treating the sample as valid. No version-specific cause was established.
-- No Python traceback appeared. The restricted session could not write the default preferences or their backups. No full editor save or preference persistence test was performed.
+Existing FCStd migration is outside this work. The earlier legacy mesh observations remain in the history at `4724f02`. Preference backup writes were restricted during GUI verification. Preference persistence remains unverified. Review the separate drainage warnings before release. No main merge, release, Wiki update or forum announcement is part of this handoff.

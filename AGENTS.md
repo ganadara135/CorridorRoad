@@ -243,10 +243,9 @@ Check the configured FreeCAD environment with:
 scripts\check_freecad_environment.ps1
 ```
 
-Regression smoke guidance is under `tests/regression/`. Tests needing a GUI may
-still require `FreeCAD.exe` rather than the Python interpreter; follow the
-specific regression script. Do not claim GUI integration validation when only
-headless Python tests ran.
+Run `scripts/run_local_validation.ps1 -Tier Full` for compilation, lint,
+Architecture and all Contracts. Use `FreeCAD.exe` for GUI verification.
+Report GUI results separately from headless Python results.
 
 Where relevant, verify:
 

@@ -93,7 +93,7 @@ def build_plan_profile_handoff_context(
         "source_panel": "Earthwork Review",
         "focus_station": station_value,
         "focus_station_label": station_label,
-        "selected_row_label": f"Earthwork window { _earthwork_window_summary(focused_balance_row) }".strip(),
+        "selected_row_label": f"Earthwork window {_earthwork_window_summary(focused_balance_row)}".strip(),
         "earthwork_window_summary": _earthwork_window_summary(focused_balance_row),
         "earthwork_cut_fill_summary": _earthwork_cut_fill_summary(focused_balance_row),
         "haul_zone_summary": _haul_zone_summary(focused_haul_zone),

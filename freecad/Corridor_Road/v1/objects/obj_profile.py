@@ -22,6 +22,7 @@ from .obj_alignment import (
     to_alignment_model,
 )
 from ..services.evaluation import AlignmentEvaluationService, ProfileEvaluationService
+from ..services.evaluation.alignment_evaluation_service import alignment_station_extent
 from freecad.Corridor_Road.v1.objects.project_document_adapter import route_object_to_project_tree
 
 
@@ -154,14 +155,22 @@ def create_sample_v1_profile(
         f"{obj.ProfileId}:pvi:2",
         f"{obj.ProfileId}:pvi:3",
     ]
-    obj.ControlStations = [0.0, 90.0, 180.0]
-    obj.ControlElevations = [12.0, 15.0, 13.5]
+    # Fit only the new sample. Scale vertical differences with distances so
+    # the original approach/departure grades and grade change remain valid.
+    start, end = alignment_station_extent(alignment_model) or (0.0, 180.0)
+    if end <= start:
+        start, end = 0.0, 180.0
+    scale = (end - start) / 180.0
+    midpoint = start + (end - start) / 2.0
+    curve_length = 30.0 * scale
+    obj.ControlStations = [start, midpoint, end]
+    obj.ControlElevations = [12.0, 12.0 + 3.0 * scale, 12.0 + 1.5 * scale]
     obj.ControlKinds = ["grade_break", "pvi", "grade_break"]
     obj.VerticalCurveIds = [f"{obj.ProfileId}:curve:1"]
     obj.VerticalCurveKinds = ["parabolic_vertical_curve"]
-    obj.VerticalCurveStationStarts = [75.0]
-    obj.VerticalCurveStationEnds = [105.0]
-    obj.VerticalCurveLengths = [30.0]
+    obj.VerticalCurveStationStarts = [midpoint - curve_length / 2.0]
+    obj.VerticalCurveStationEnds = [midpoint + curve_length / 2.0]
+    obj.VerticalCurveLengths = [curve_length]
     obj.VerticalCurveParameters = [-0.05]
     try:
         obj.touch()

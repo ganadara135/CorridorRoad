@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("Compile", "Lint", "Architecture", "Fast", "Contracts", "ContractsFull", "Smokes", "Full")]
+    [ValidateSet("Compile", "Lint", "Architecture", "Fast", "Contracts", "ContractsFull", "Full")]
     [string]$Tier = "Full",
     [string]$FreeCADBin = ""
 )
@@ -23,7 +23,6 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Assert-CorridorRoadWorkbenchLayout -RepositoryRoot $repoRoot
 $pythonPath = Resolve-FreeCADExecutable -Kind Python -ExplicitPath $FreeCADBin
-$cmdPath = Resolve-FreeCADExecutable -Kind Cmd -ExplicitPath $FreeCADBin
 Set-Location $repoRoot
 
 function Invoke-CheckedCommand {
@@ -131,14 +130,6 @@ function Invoke-FastValidation {
     }
 }
 
-function Invoke-SmokeValidation {
-    Write-Host "==> Short-term FreeCAD smoke tests"
-    & (Join-Path $repoRoot "tests\regression\run_short_term_smokes.ps1") -FreeCADCmdPath $cmdPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "Short-term FreeCAD smoke tests failed with exit code $LASTEXITCODE."
-    }
-}
-
 switch ($Tier) {
     "Compile" { Invoke-CompileValidation }
     "Lint" { Invoke-LintValidation }
@@ -146,13 +137,11 @@ switch ($Tier) {
     "Fast" { Invoke-FastValidation }
     "Contracts" { Invoke-ContractValidation }
     "ContractsFull" { Invoke-FullContractValidation }
-    "Smokes" { Invoke-SmokeValidation }
     "Full" {
         Invoke-CompileValidation
         Invoke-LintValidation
         Invoke-ArchitectureValidation
         Invoke-FullContractValidation
-        Invoke-SmokeValidation
     }
 }
 

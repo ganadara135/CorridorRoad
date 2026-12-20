@@ -13,6 +13,13 @@ from .subassembly_definition_model import (
 )
 
 
+# Assembly presets assign these references even before a document library exists.
+SUBASSEMBLY_KIND_DEFINITION_REFS = {
+    "sidewalk": "subassembly-definition:sidewalk-basic",
+    "ditch": "subassembly-definition:ditch-trapezoid",
+}
+
+
 SUBASSEMBLY_DEFINITION_PRESETS = {
     "Starter Road Primitives": {
         "library_id": "subassembly-library:starter-road-primitives",

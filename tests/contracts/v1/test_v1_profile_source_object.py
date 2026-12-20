@@ -43,6 +43,27 @@ def test_create_sample_v1_profile_builds_profile_model_contract() -> None:
         App.closeDocument(doc.Name)
 
 
+def test_sample_profile_fits_shifted_short_alignment_and_preserves_grades() -> None:
+    doc, project = _new_project_doc()
+    try:
+        alignment = create_sample_v1_alignment(doc, project=project)
+        alignment.StationStarts = [10.0, 40.0, 70.0]
+        alignment.StationEnds = [40.0, 70.0, 100.0]
+        alignment.ElementLengths = [30.0] * 3
+        alignment.TotalLength = 90.0
+        profile = create_sample_v1_profile(doc, project=project, alignment=alignment)
+        assert profile.ControlStations == [10.0, 55.0, 100.0]
+        assert profile.ControlElevations == [12.0, 13.5, 12.75]
+        assert profile.VerticalCurveStationStarts == [47.5]
+        assert profile.VerticalCurveStationEnds == [62.5]
+        assert profile.VerticalCurveLengths == [15.0]
+        preview = build_document_plan_profile_preview(doc)
+        check = next(row for row in preview["bridge_diagnostic_rows"] if row["kind"] == "profile_station_range")
+        assert check["status"] == "ok"
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def test_v1_profile_builds_3d_display_shape_from_alignment_and_profile() -> None:
     doc, project = _new_project_doc()
     try:

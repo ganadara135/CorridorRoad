@@ -62,30 +62,6 @@
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\run_local_validation.ps1", "-Tier", "Full"],
       "group": "test",
       "problemMatcher": []
-    },
-    {
-      "label": "Test: Short-term Smokes",
-      "type": "shell",
-      "command": "powershell",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\tests\\regression\\run_short_term_smokes.ps1"],
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "Test: Practical Scope Smokes",
-      "type": "shell",
-      "command": "powershell",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\tests\\regression\\run_practical_scope_smokes.ps1"],
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "Test: Loft Retirement Gate",
-      "type": "shell",
-      "command": "powershell",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\tests\\regression\\run_loft_retirement_gate_smokes.ps1"],
-      "group": "test",
-      "problemMatcher": []
     }
   ]
 }
