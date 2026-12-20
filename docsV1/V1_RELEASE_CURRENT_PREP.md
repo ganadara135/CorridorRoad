@@ -1,3 +1,36 @@
+# Parametric Road 1.1.4 release preparation
+
+Prepared 2026-12-21 KST. The latest published version remains [1.1.3](https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3). The candidate is on `ganada_1220`. The validated code through `8418ed5` is on main.
+
+## Draft release notes
+
+Parametric Road 1.1.4 improves cross-section readability, restores sidewalk and ditch definitions in Full Set Road, and reconnects clipped slopes on tight bends when the terrain and geometry permit it. Build Sections reports invalid stations and the allowable Alignment range. New sample profiles use the actual road length.
+
+After updating, check Stations and regenerate Applied Sections and Build Parametric. Inspect any `daylight_clip_fallback` rows before exporting. Existing profile controls are unchanged. The package minimum remains FreeCAD 1.0.3 and Python 3.10.
+
+## Checklist
+
+- [x] Prepare package metadata and changelog for 1.1.4 with the candidate date 2026-12-21.
+- [x] Verify compile, lint, 9 Architecture and 1,253 Contracts tests. Eleven Watertight Solid cases remain paused.
+- [x] Exercise the new-road workflow on FreeCAD 26.3 Portable, Python 3.13 and Qt 6.11.3. See [the handoff](SESSION_HANDOFF_1220.md).
+- [ ] Verify installation and update in Addon Manager, restart FreeCAD and check the workflow commands.
+- [ ] Review drainage warnings, remaining slope fallbacks and the final release date. Update both dates if publication moves.
+- [ ] Merge candidate metadata to main and confirm release-guard. Tag the approved commit as `v1.1.4` and publish GitHub release notes.
+- [ ] After publication, update public version links and the forum announcement.
+
+To roll back a candidate installation, reinstall the [previous published version](https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3). Keep separate copies of project documents.
+
+## Reference links
+
+- [Verified development handoff](SESSION_HANDOFF_1220.md)
+- [Tutorial](https://youtu.be/_xpqwnXPUU8)
+- [Forum thread](https://forum.freecad.org/viewtopic.php?t=103783)
+
+## Archive of the 1.1.3 release
+
+<details>
+<summary>November 2026 release record and original checklist</summary>
+
 # Parametric Road Current Release Preparation
 
 Date: 2026-11-23
@@ -153,3 +186,5 @@ Current packaging state:
 
 - `package.xml` declares version `1.1.3` and date `2026-11-23`.
 - The release tag is `v1.1.3`.
+
+</details>
