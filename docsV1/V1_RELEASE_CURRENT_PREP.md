@@ -1,22 +1,19 @@
-# Parametric Road 1.1.4 release preparation
+# Parametric Road 1.1.4 release record
 
-Prepared 2026-12-21 KST. The latest published version remains [1.1.3](https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3). The candidate is on `ganada_1220`. The validated code through `8418ed5` is on main.
+[Parametric Road v1.1.4](https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.4) was published on 2026-12-21 KST. The tag points to [12175fb](https://github.com/ganadara135/CorridorRoad/commit/12175fbab65d548bdee127b87d64601ecf809f57), the merge of PR #53. The main and tag release checks passed.
 
-## Draft release notes
+## Release notes
 
 Parametric Road 1.1.4 improves cross-section readability, restores sidewalk and ditch definitions in Full Set Road, and reconnects clipped slopes on tight bends when the terrain and geometry permit it. Build Sections reports invalid stations and the allowable Alignment range. New sample profiles use the actual road length.
 
 After updating, check Stations and regenerate Applied Sections and Build Parametric. Inspect any `daylight_clip_fallback` rows before exporting. Existing profile controls are unchanged. The package minimum remains FreeCAD 1.0.3 and Python 3.10.
 
-## Checklist
+## Verification
 
-- [x] Prepare package metadata and changelog for 1.1.4 with the candidate date 2026-12-21.
-- [x] Verify compile, lint, 9 Architecture and 1,253 Contracts tests. Eleven Watertight Solid cases remain paused.
-- [x] Exercise the new-road workflow on FreeCAD 26.3 Portable, Python 3.13 and Qt 6.11.3. See [the handoff](SESSION_HANDOFF_1220.md).
-- [ ] Verify installation and update in Addon Manager, restart FreeCAD and check the workflow commands.
-- [ ] Review drainage warnings, remaining slope fallbacks and the final release date. Update both dates if publication moves.
-- [ ] Merge candidate metadata to main and confirm release-guard. Tag the approved commit as `v1.1.4` and publish GitHub release notes.
-- [ ] After publication, update public version links and the forum announcement.
+- Compilation and lint passed. Architecture passed 9 tests and Contracts passed 1,253. The 11 deferred Watertight Solid cases remain skipped.
+- FreeCAD 26.3 Portable on Windows passed the new-road GUI checks. See the [handoff](SESSION_HANDOFF_1220.md).
+- The bundled Addon Manager installer ran against local ZIPs generated from the release tags in two isolated profiles. Both a clean installation of 1.1.4 and an update from 1.1.3 matched all 658 release files. After restarting FreeCAD, the installed workbench activated and all 24 commands registered in both profiles.
+- Online catalog discovery and download were outside the ZIP checks. Review any drainage warnings and retained slope clips before export.
 
 To roll back a candidate installation, reinstall the [previous published version](https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3). Keep separate copies of project documents.
 

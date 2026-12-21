@@ -6,7 +6,7 @@ This repository contains **Parametric Road**, the CorridorRoad Workbench for Fre
 
 Current baseline:
 
-- public release: `1.1.3`
+- public release: `1.1.4`
 - minimum package compatibility: FreeCAD `1.0.3`
 - workspace runtime: FreeCAD `26.3.0` Portable
 - Python: `3.10+` package minimum, `3.13` for local development
