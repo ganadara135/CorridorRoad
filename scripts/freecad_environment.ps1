@@ -1,5 +1,15 @@
 Set-StrictMode -Version Latest
 
+# Keep development packages outside the portable FreeCAD installation.
+$repoPath = Split-Path -Parent $PSScriptRoot
+$devSite = Join-Path $repoPath ".dev-py313\Lib\site-packages"
+$pythonPaths = @($repoPath)
+if (Test-Path -LiteralPath $devSite -PathType Container) {
+    $pythonPaths += $devSite
+}
+$pythonPaths += @($env:PYTHONPATH -split ';' | Where-Object { $_ })
+$env:PYTHONPATH = ($pythonPaths | Select-Object -Unique) -join ';'
+
 function Get-CorridorRoadWorkbenchCandidates {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$RepositoryRoot)
@@ -77,25 +87,20 @@ function Resolve-FreeCADBin {
         $candidates += $env:FREECAD_BIN
     }
 
-    foreach ($commandName in @("FreeCADCmd.exe", "FreeCAD.exe")) {
-        $command = Get-Command $commandName -ErrorAction SilentlyContinue
-        if ($command) {
-            $candidates += Split-Path -Parent $command.Source
-        }
+    if (-not $candidates.Count) {
+        $candidates += "C:\FreeCAD\26.3\bin"
     }
-
-    $candidates += @(
-        "C:\Program Files\FreeCAD 1.1\bin",
-        "D:\Program Files\FreeCAD 1.1\bin",
-        "C:\Program Files\FreeCAD 1.0\bin",
-        "D:\Program Files\FreeCAD 1.0\bin"
-    )
 
     foreach ($candidate in $candidates | Select-Object -Unique) {
         if (-not $candidate) { continue }
         $binPath = [System.IO.Path]::GetFullPath($candidate)
         if ((Test-Path -LiteralPath (Join-Path $binPath "FreeCAD.exe")) -or
             (Test-Path -LiteralPath (Join-Path $binPath "FreeCADCmd.exe"))) {
+            # The portable Qt distribution keeps platform plugins outside bin.
+            $platforms = Join-Path (Split-Path -Parent $binPath) "lib\qt6\plugins\platforms"
+            if (Test-Path -LiteralPath (Join-Path $platforms "qwindows.dll")) {
+                $env:QT_QPA_PLATFORM_PLUGIN_PATH = $platforms
+            }
             return $binPath
         }
     }
@@ -109,10 +114,6 @@ function Resolve-FreeCADExecutable {
         [string]$Kind,
         [string]$ExplicitPath = ""
     )
-
-    if ($ExplicitPath -and (Test-Path -LiteralPath $ExplicitPath -PathType Leaf)) {
-        return (Get-Item -LiteralPath $ExplicitPath).FullName
-    }
 
     $binPath = Resolve-FreeCADBin -ExplicitPath $ExplicitPath
     $names = switch ($Kind) {

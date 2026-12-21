@@ -1,5 +1,7 @@
 """Contract tests for Assembly/Subassembly preview and Applied Sections consistency."""
 
+from dataclasses import replace
+
 from freecad.Corridor_Road.v1.commands.assembly_preset_data import ASSEMBLY_PRESETS, assembly_preset_names
 from freecad.Corridor_Road.v1.commands.cmd_subassembly_editor import _assembly_section_preview_segments, _preset_subassemblies
 from freecad.Corridor_Road.v1.models.source.alignment_model import AlignmentElement, AlignmentModel
@@ -11,6 +13,7 @@ from freecad.Corridor_Road.v1.models.source.assembly_model import (
 )
 from freecad.Corridor_Road.v1.models.source.profile_model import ProfileControlPoint, ProfileModel
 from freecad.Corridor_Road.v1.models.source.region_model import RegionModel, RegionRow
+from freecad.Corridor_Road.v1.models.source.subassembly_definition_presets import subassembly_definition_library_from_preset
 from freecad.Corridor_Road.v1.models.result.applied_section_set import AppliedSectionSet, AppliedSectionStationRow
 from freecad.Corridor_Road.v1.models.result.corridor_model import CorridorModel
 from freecad.Corridor_Road.v1.services.builders.applied_section_service import AppliedSectionBuildRequest, AppliedSectionService
@@ -84,6 +87,43 @@ def test_full_set_road_preset_exposes_surface_review_rows() -> None:
     assert by_id["ditch:right"].parameters["bottom_width"] == 0.6
 
 
+def test_full_set_road_resolves_starter_definitions_without_document_library() -> None:
+    rows = _preset_subassemblies(ASSEMBLY_PRESETS["Full Set Road"])
+    rows = [replace(row, width=2.4, slope=-0.025) if row.subassembly_id == "sidewalk:left" else row for row in rows]
+    section = _section(rows)
+    assert not [d for d in section.diagnostic_rows if d.severity == "error"]
+    points = {p.point_id: p for p in section.subassembly_point_rows}
+    for side in ("left", "right"):
+        links = section.subassembly_link_rows
+        assert [link.surface_role for link in links if link.subassembly_ref == f"ditch:{side}"] == ["drainage_surface"] * 3
+        assert sorted(link.surface_role for link in links if link.subassembly_ref == f"sidewalk:{side}") == [
+            "design_surface", "subgrade_surface",
+        ]
+    inner = points["sidewalk:left:fg:left:start"]
+    outer = points["sidewalk:left:fg:left:end"]
+    assert round(abs(outer.lateral_offset - inner.lateral_offset), 8) == 2.4
+    assert round(outer.z - inner.z, 8) == -0.06
+
+
+def test_unknown_definition_still_reports_missing_reference() -> None:
+    rows = _preset_subassemblies(ASSEMBLY_PRESETS["Full Set Road"])
+    rows = [replace(row, definition_ref="custom:unknown") if row.subassembly_id == "ditch:left" else row for row in rows]
+    errors = [d for d in _section(rows).diagnostic_rows if d.kind == "missing_subassembly_definition"]
+    assert len(errors) == 1
+    assert "custom:unknown" in errors[0].message
+
+
+def test_document_library_remains_authoritative_for_starter_references() -> None:
+    library = subassembly_definition_library_from_preset("Starter Road Primitives")
+    library = replace(library, definition_rows=[d for d in library.definition_rows if d.kind != "ditch"])
+    rows = _preset_subassemblies(ASSEMBLY_PRESETS["Full Set Road"])
+    section = _section(rows, libraries=[library])
+    errors = [d for d in section.diagnostic_rows if d.kind == "missing_subassembly_definition"]
+    assert len(errors) == 2
+    assert all("ditch-trapezoid" in error.message for error in errors)
+    assert any(p.point_id == "sidewalk:left:definition:outer" for p in section.subassembly_point_rows)
+
+
 def test_full_set_road_preset_builds_applied_section_surface_context() -> None:
     rows = _preset_subassemblies(ASSEMBLY_PRESETS["Full Set Road"])
     section_start = _section(rows, station=0.0, applied_section_id="section:0")
@@ -141,7 +181,7 @@ def _assembly_model(rows: list[TemplateSubassembly]) -> AssemblySubassemblyModel
     )
 
 
-def _section(rows: list[TemplateSubassembly], *, station: float = 50.0, applied_section_id: str = "section:test"):
+def _section(rows: list[TemplateSubassembly], *, station: float = 50.0, applied_section_id: str = "section:test", libraries=None):
     alignment = AlignmentModel(
         schema_version=1,
         project_id="project:test",
@@ -183,6 +223,7 @@ def _section(rows: list[TemplateSubassembly], *, station: float = 50.0, applied_
             assembly=assembly,
             assembly_models=[assembly],
             assembly_subassembly_models=[_assembly_model(rows)],
+            subassembly_libraries=libraries or [],
             region_model=RegionModel(
                 schema_version=1,
                 project_id="project:test",

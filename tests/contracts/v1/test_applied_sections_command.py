@@ -400,6 +400,31 @@ def test_applied_sections_validate_requires_centerline3d_ready_sources() -> None
         App.closeDocument(doc.Name)
 
 
+def test_stale_centerline_does_not_hide_invalid_station_limits() -> None:
+    ensure_qapp()
+    doc, project = _new_project_doc()
+    try:
+        alignment = create_sample_v1_alignment(doc, project=project)
+        create_sample_v1_profile(doc, project=project, alignment=alignment)
+        stations = create_v1_stationing(doc, project=project, alignment=alignment, interval=60.0)
+        assembly = assembly_subassembly_preset_model_from_document("Basic Road", doc, project=project, alignment=alignment)
+        create_or_update_v1_assembly_subassembly_model_object(doc, project=project, assembly_model=assembly)
+        regions = region_preset_model_from_document("Basic Road", doc, project=project, alignment=alignment)
+        create_or_update_v1_region_model_object(doc, project=project, region_model=regions)
+        show_v1_centerline3d_preview_object(doc, project=project)
+        panel = V1AppliedSectionsTaskPanel(document=doc)
+        values = list(stations.StationValues)
+        stations.StationValues = [values[0] - 10, *values, values[-1] + 10]
+        assert not panel._validate(show_message=False)
+        message = panel._summary.toPlainText()
+        assert "centerline3d_not_usable" in message
+        assert f"STA {values[0] - 10:.3f}" in message
+        assert f"STA {values[-1] + 10:.3f}" in message
+        assert f"Alignment range [{values[0]:.3f}, {values[-1]:.3f}]" in message
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def test_applied_sections_carry_intersection_source_status_diagnostics() -> None:
     doc, project = _new_project_doc()
     try:

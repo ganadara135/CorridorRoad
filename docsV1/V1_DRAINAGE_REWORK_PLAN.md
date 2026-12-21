@@ -480,10 +480,7 @@ ends by updating section 6 of `V1_DRAINAGE_MODEL.md`; the wiki draft is changed 
 ## 9. Validation per phase
 
 ```powershell
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -m pytest tests\architecture tests\contracts -q -p no:cacheprovider
-.\tests\regression\run_short_term_smokes.ps1
-.\tests\regression\run_practical_scope_smokes.ps1
-.\tests\regression\run_loft_retirement_gate_smokes.ps1
+.\scripts\run_local_validation.ps1 -Tier Full
 ```
 
 ## 10. Non-goals

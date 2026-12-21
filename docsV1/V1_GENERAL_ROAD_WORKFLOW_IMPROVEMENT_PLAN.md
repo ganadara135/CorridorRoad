@@ -441,11 +441,7 @@ review code it would move.
 ## 7. Validation per phase
 
 ```powershell
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -m flake8 <touched files>
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -m pytest tests\architecture tests\contracts -q -p no:cacheprovider
-.\tests\regression\run_short_term_smokes.ps1
-.\tests\regression\run_practical_scope_smokes.ps1
-.\tests\regression\run_loft_retirement_gate_smokes.ps1
+.\scripts\run_local_validation.ps1 -Tier Full
 ```
 
 The gate is headless. GR-3, GR-4 and GR-5 change what the user sees and need a GUI check: edit

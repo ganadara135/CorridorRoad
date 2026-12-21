@@ -1095,7 +1095,9 @@ def _build_daylight_surface_from_side_slope_points(
     side_slope_point_count = 0
     daylight_marker_count = 0
     linked_slope_face_point_count = 0
+    tie_quality = []
     for side_label, grid in side_grids.items():
+        tie_quality.extend(_tie_clipped_daylight_runs(request, sections, side_label, grid))
         if len(grid) < 2:
             continue
         for section_index, points in enumerate(grid):
@@ -1181,6 +1183,7 @@ def _build_daylight_surface_from_side_slope_points(
         triangle_rows=triangles,
         boundary_refs=[f"{request.surface_id}:bench-daylight-boundary"],
         quality_rows=[
+            *tie_quality,
             TINQualityRow(f"{request.surface_id}:station_count", "station_count", len(sections), "count"),
             TINQualityRow(f"{request.surface_id}:section_point_count", "section_point_count", len(vertices), "count"),
             TINQualityRow(f"{request.surface_id}:side_slope_point_count", "side_slope_point_count", side_slope_point_count, "count"),
@@ -1208,6 +1211,167 @@ def _build_daylight_surface_from_side_slope_points(
             )
         ],
     )
+
+
+_FOLDED_STRIP = "folded or degenerate slope strip"
+
+
+def _tie_clipped_daylight_runs(request, sections, side, grid) -> list[TINQualityRow]:
+    """Fan surface strips between verified terrain hits without moving Applied Sections."""
+    terrain = request.existing_ground_surface
+    original_ids = {s.applied_section_id for s in request.applied_section_set.sections}
+    # Supplemental rows interpolate the clipped marker too. Include them in the
+    # same run rather than mistaking one for an independent ground hit.
+    originals = [i for i, s in enumerate(sections) if s.applied_section_id in original_ids]
+    clipped = {
+        i for i in originals if any(
+            d.kind == "applied_section_overlap_clip" and f"side={side}" in d.notes.split(";")
+            for d in sections[i].diagnostic_rows
+        )
+    }
+    if not clipped:
+        return []
+    sampler = TinSamplingService()
+    quality = []
+    cursor = 0
+    previous_end = 0
+    while cursor < len(originals):
+        if originals[cursor] not in clipped:
+            cursor += 1
+            continue
+        start = cursor
+        while cursor < len(originals) and originals[cursor] in clipped:
+            cursor += 1
+        first, last = originals[start], originals[cursor - 1]
+        reason = ""
+        extent_note = ""
+        if terrain is None:
+            reason = "no existing ground TIN"
+        elif not start or cursor == len(originals):
+            reason = "missing bracketing section"
+        else:
+            left, right = start - 1, cursor
+            lo, hi = originals[left], originals[right]
+            reason = _try_daylight_fan(grid, sections, lo, hi, side, terrain, sampler)
+            # Inside a tight arc the two ground hits can be in reverse order.
+            # Try the nearest wider pair, staying within one slope reach of
+            # each original anchor and never consuming another run's anchor.
+            reach_lo = abs(grid[lo][-1].lateral_offset - grid[lo][0].lateral_offset)
+            reach_hi = abs(grid[hi][-1].lateral_offset - grid[hi][0].lateral_offset)
+            while reason == _FOLDED_STRIP and left > previous_end and right + 1 < len(originals):
+                left -= 1
+                right += 1
+                outer_lo, outer_hi = originals[left], originals[right]
+                if outer_lo in clipped or outer_hi in clipped:
+                    break
+                if (sections[lo].station - sections[outer_lo].station > reach_lo
+                        or sections[outer_hi].station - sections[hi].station > reach_hi):
+                    break
+                reason = _try_daylight_fan(
+                    grid, sections, outer_lo, outer_hi, side, terrain, sampler, inner=(lo, hi),
+                )
+                if not reason:
+                    extent_note = f"; widened anchors STA {sections[outer_lo].station:g} to {sections[outer_hi].station:g}"
+            previous_end = right if not reason else cursor
+        kind = "daylight_clip_fallback" if reason else "daylight_clip_tie"
+        quality.append(TINQualityRow(
+            f"{request.surface_id}:{kind}:{side}:{first}", kind, cursor - start, "count",
+            notes=f"{side} STA {sections[first].station:g} to {sections[last].station:g}: "
+            + (f"retained clipped rows; check {reason}" if reason else f"tied to terrain {terrain.surface_id}{extent_note}"),
+        ))
+    return quality
+
+
+def _try_daylight_fan(grid, sections, lo, hi, side, terrain, sampler, *, inner=None) -> str:
+    first, last = grid[lo], grid[hi]
+    span = sections[hi].station - sections[lo].station
+    scope = {(s.alignment_id, s.region_id, s.template_id, s.assembly_id) for s in sections[lo:hi + 1]}
+    if len(scope) != 1 or any(sections[i].station <= sections[i - 1].station for i in range(lo + 1, hi + 1)):
+        return "station order or region boundary"
+    if any(s.active_intersection_id for s in sections[lo:hi + 1]):
+        return "intersection ownership"
+    if [p.point_role for p in first] != [p.point_role for p in last] or first[-1].point_role != "daylight_marker":
+        return "incompatible slope or bench breaklines"
+    # Use the same vertical residual as the existing TIN intersection solver.
+    tolerance = 1.0e-6
+    for end in (first[-1], last[-1]):
+        delta = _side_slope_point_terrain_delta(end, surface=terrain, sampling_service=sampler)
+        if delta is None or abs(delta) > tolerance:
+            return "adjacent daylight markers against the TIN"
+
+    candidate = [first]
+    sign = 1 if side == "left" else -1
+    for i in range(lo + 1, hi):
+        edge = grid[i][0]
+        ratio = (sections[i].station - sections[lo].station) / span
+        # Rotate the local slope chain toward the neighbouring daylight chord.
+        # Do not stretch the benches or flatten the last slope to fit the chord.
+        dx = _lerp(first[-1].x, last[-1].x, ratio) - edge.x
+        dy = _lerp(first[-1].y, last[-1].y, ratio) - edge.y
+        reach = math.hypot(dx, dy)
+        nx, ny = _outward_normal_for_side(sections[i].frame, side_label=side)
+        if dx * nx + dy * ny <= 0:
+            return "inward or collapsed daylight span"
+        ux, uy = dx / reach, dy / reach
+        row = [edge]
+        # Rotate neighbouring intact profiles without replacing their own
+        # bench widths or grades with values from the wider anchors.
+        source_a, source_b, weight = first, last, ratio
+        if inner is not None:
+            start, end = inner
+            if not start < i < end:
+                source_a = source_b = grid[i]
+                if [p.point_role for p in source_a] != [p.point_role for p in first]:
+                    return "incompatible slope or bench breaklines"
+            else:
+                source_a, source_b = grid[start], grid[end]
+                weight = (sections[i].station - sections[start].station) / (sections[end].station - sections[start].station)
+        for a, b in zip(source_a[1:], source_b[1:]):
+            width = sign * _lerp(a.lateral_offset - source_a[0].lateral_offset, b.lateral_offset - source_b[0].lateral_offset, weight)
+            rise = _lerp(a.z - source_a[0].z, b.z - source_b[0].z, weight)
+            point = a if a is b else _interpolate_between_side_slope_points(a, b, weight, role=a.point_role)
+            row.append(replace(point, x=edge.x + ux * width, y=edge.y + uy * width,
+                               z=edge.z + rise, lateral_offset=edge.lateral_offset + sign * width))
+        # The marker can duplicate the final slope vertex. Solve the last
+        # segment once and keep both roles coincident at the verified hit.
+        end = len(row) - 1
+        if end > 1 and _same_section_point_xy(row[end], row[end - 1]):
+            end -= 1
+        base = row[end - 1]
+        run = sign * (row[end].lateral_offset - base.lateral_offset)
+        if run <= 0:
+            return "zero final slope width"
+        # A reconstructed bench must not already cross the terrain before
+        # the closing segment. Missing TIN coverage is not a confirmed tie.
+        deltas = [_side_slope_point_terrain_delta(p, surface=terrain, sampling_service=sampler) for p in row[:end]]
+        if any(d is None or abs(d) <= tolerance or d * deltas[0] <= 0 for d in deltas):
+            return "terrain coverage or an earlier bench crossing"
+        slope = (row[end].z - base.z) / run
+        hit = _find_slope_face_tin_intersection(
+            sampling_service=sampler, surface=terrain, edge_x=base.x, edge_y=base.y, edge_z=base.z,
+            normal_x=ux, normal_y=uy, slope=slope,
+            max_width=max(run, reach - sign * (base.lateral_offset - edge.lateral_offset)),
+        )
+        if hit is None:
+            return "terrain coverage or final slope reach"
+        x, y, z = hit
+        for j in range(end, len(row)):
+            row[j] = replace(row[j], x=x, y=y, z=z, lateral_offset=edge.lateral_offset + sign * math.hypot(x - edge.x, y - edge.y))
+        residual = _side_slope_point_terrain_delta(row[-1], surface=terrain, sampling_service=sampler)
+        if residual is None or abs(residual) > tolerance:
+            return "terrain intersection residual"
+        candidate.append(row)
+    candidate.append(last)
+    # Both triangles must survive the strip builder. Commit the run atomically.
+    for a, b in zip(candidate, candidate[1:]):
+        for p, q, r, s in zip(a, a[1:], b, b[1:]):
+            if _same_section_point_xy(p, q) and _same_section_point_xy(r, s):
+                continue
+            faces = ((p, s, q), (p, r, s)) if side == "left" else ((p, q, s), (p, s, r))
+            if not all(_strip_triangle_faces_up(*face) for face in faces):
+                return _FOLDED_STRIP
+    grid[lo + 1:hi] = candidate[1:-1]
+    return ""
 
 
 def _append_side_slope_strip_triangles(

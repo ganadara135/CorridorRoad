@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from ...models.source.alignment_model import AlignmentModel
-from .alignment_evaluation_service import AlignmentEvaluationService
+from .alignment_evaluation_service import AlignmentEvaluationService, alignment_range_error, alignment_station_extent
 
 
 @dataclass(frozen=True)
@@ -73,12 +73,36 @@ class AlignmentStationSamplingService:
                 notes="Station sampling interval must be greater than zero.",
             )
 
+        extent = alignment_station_extent(alignment)
+        errors = [alignment_range_error(value, extent) for value in dict.fromkeys((start, end))]
+        if any(errors):
+            return AlignmentStationSampleResult(
+                alignment_id=alignment.alignment_id,
+                station_start=start,
+                station_end=end,
+                interval=step,
+                status="error",
+                notes=" ".join(filter(None, errors)),
+            )
+        # Reject only the offending extras. The requested regular grid remains valid.
+        accepted_extras = []
+        rejected = []
+        for value in extra_stations or ():
+            try:
+                station = float(value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            error = alignment_range_error(station, extent)
+            if error:
+                rejected.append(error)
+            else:
+                accepted_extras.append(station)
         stations = self._station_values(
             start,
             end,
             step,
             include_end=include_end,
-            extra_stations=extra_stations,
+            extra_stations=accepted_extras,
         )
         rows = [
             self._sample_station(alignment, station, source_reason=reason)
@@ -90,8 +114,8 @@ class AlignmentStationSamplingService:
             station_end=end,
             interval=step,
             rows=rows,
-            status=self._overall_status(rows),
-            notes=self._overall_notes(rows),
+            status="partial" if rejected and any(row.status == "ok" for row in rows) else self._overall_status(rows),
+            notes=" ".join([self._overall_notes(rows), *rejected]),
         )
 
     def sample_alignment(
@@ -104,7 +128,7 @@ class AlignmentStationSamplingService:
     ) -> AlignmentStationSampleResult:
         """Sample the full station extent of one alignment."""
 
-        extent = self._alignment_station_extent(alignment)
+        extent = alignment_station_extent(alignment)
         if extent is None:
             return AlignmentStationSampleResult(
                 alignment_id=alignment.alignment_id,
@@ -162,23 +186,10 @@ class AlignmentStationSamplingService:
             cursor += float(interval)
         if include_end:
             values[round(end, 9)] = "range_end"
-        for value in list(extra_stations or []):
-            try:
-                station = float(value)
-            except Exception:
-                continue
+        for station in extra_stations or ():
             if start - 1e-9 <= station <= end + 1e-9:
                 values[round(station, 9)] = "extra_station"
         return [(station, values[station]) for station in sorted(values)]
-
-    @staticmethod
-    def _alignment_station_extent(alignment: AlignmentModel) -> tuple[float, float] | None:
-        elements = list(alignment.geometry_sequence or [])
-        if not elements:
-            return None
-        starts = [float(element.station_start) for element in elements]
-        ends = [float(element.station_end) for element in elements]
-        return min(starts + ends), max(starts + ends)
 
     @staticmethod
     def _overall_status(rows: list[AlignmentStationSampleRow]) -> str:

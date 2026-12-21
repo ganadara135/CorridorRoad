@@ -5,7 +5,7 @@
 
 Parametric Road is a FreeCAD workbench for parametric road corridor design, review, and output preparation.
 
-The current public release is `1.1.3`. It corrects corridor geometry: PI curves stay within 1 cm of the true curve, stations past the Profile keep their plan position, and clipped sections on sharp turns no longer fold the Daylight surface. The Drainage Review tab also lists the intersection low points.
+Parametric Road `1.1.4` improves cross-section labels, restores sidewalks and trapezoidal ditches in Full Set Road, and reconnects clipped slopes on tight bends when terrain and geometry permit. Build Sections now reports invalid stations and the allowed alignment range.
 
 ## Current V1 Workflow
 
@@ -79,7 +79,7 @@ Key references:
 Online project resources:
 
 - Wiki: https://github.com/ganadara135/CorridorRoad/wiki
-- Latest release: https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3
+- Latest release: https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.4
 - Issues: https://github.com/ganadara135/CorridorRoad/issues
 - FreeCAD Forum: https://forum.freecad.org/viewtopic.php?t=103783
 

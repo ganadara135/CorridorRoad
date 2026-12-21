@@ -2,9 +2,9 @@
 
 Parametric Road is a FreeCAD workbench for parametric road corridor design, review, and output preparation.
 
-Parametric Road `1.1.3` is the current public v1 release. It corrects corridor geometry: PI curves stay within 1 cm of the true curve, stations past the Profile keep their plan position, and clipped sections on sharp turns no longer fold the Daylight surface. The Drainage Review tab also lists the intersection low points.
+Parametric Road `1.1.4` improves cross-section labels, restores sidewalks and trapezoidal ditches in Full Set Road, and reconnects clipped slopes on tight bends when terrain and geometry permit. Build Sections now reports invalid stations and the allowed alignment range.
 
-The current local FreeCAD runtime for development and manual QA is FreeCAD `1.1.1`.
+The current local FreeCAD runtime for development and manual QA is FreeCAD `26.3.0`.
 
 The v1 workflow is source-driven: design intent is stored in source models, evaluated results are generated from those sources, and review/output panels expose diagnostics and handoff context.
 
@@ -19,16 +19,16 @@ The v1 workflow is source-driven: design intent is stored in source models, eval
 
 ## Release And Tutorial
 
-- Latest release: https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.3
+- Latest release: https://github.com/ganadara135/CorridorRoad/releases/tag/v1.1.4
 - Tutorial video: https://youtu.be/_xpqwnXPUU8
 - Forum discussion: https://forum.freecad.org/viewtopic.php?t=103783
 
 ## Local FreeCAD Environment
 
-- FreeCAD version: `1.1.1`
-- Workbench path: `C:\Users\ganad\AppData\Roaming\FreeCAD\v1-1\Mod\CorridorRoad`
-- FreeCAD executable: `D:\Program Files\FreeCAD 1.1\bin\FreeCAD.exe`
-- FreeCADCmd executable: `D:\Program Files\FreeCAD 1.1\bin\FreeCADCmd.exe`
+- FreeCAD version: `26.3.0`
+- Workbench path: `%APPDATA%\FreeCAD\v26-3\Mod\CorridorRoad`
+- FreeCAD executable: `C:\FreeCAD\26.3\bin\FreeCAD.exe`
+- FreeCADCmd executable: `C:\FreeCAD\26.3\bin\FreeCADCmd.exe`
 
 ## Main V1 Stages
 

@@ -33,3 +33,7 @@ Profile supports:
 ## Review
 
 Use Plan/Profile Connection Review to check whether Alignment, Stations, and Profile agree before building heavier downstream results.
+
+## Station limits in 1.1.4
+
+Correct stations outside the Alignment or extend the Alignment, then rebuild the 3D Centerline and Applied Sections. Within the Alignment, a station beyond the Profile retains its plan position and uses the nearest control elevation with zero grade. Extend the Profile to replace that warning with a designed grade.

@@ -1,5 +1,7 @@
 # Parametric Road V1 Legacy Proxy Migration Design
 
+> Historical record. Commit `49d37dc` removed the legacy proxy corpus, its GUI fixtures and its contract test. Earlier references describe the migration at that time. Current validation is in [the 26.3 handoff](SESSION_HANDOFF_1220.md).
+
 Date: 2026-10-11
 Branch: `ganada_0902` (measured at `22df633`)
 Status: Decided on 2026-10-11 (section 11). Phases P0 and P1 done (section 12), P2 (section 13), P3 (section 14), P4 (section 15), bridge fallbacks (section 16), P5 done (section 17). Converters dropped (section 18). Stubs removed (section 19). obj_project cleaned (section 20).

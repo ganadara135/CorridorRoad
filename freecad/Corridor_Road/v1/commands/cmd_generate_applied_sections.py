@@ -68,6 +68,7 @@ from ..services.builders.corridor_surface_geometry_service import (
     SUPPLEMENTAL_SAMPLING_MAX_SPACING,
 )
 from ..services.evaluation import Centerline3DFrameService
+from ..services.evaluation.alignment_evaluation_service import alignment_range_error, alignment_station_extent
 from ..services.builders.intersection_kernel_surface_service import (
     intersection_geometry_from_models,
     kernel_mouth_stations,
@@ -1511,6 +1512,13 @@ def _applied_sections_source_diagnostics(document) -> list[str]:
     try:
         centerline_result = stored_centerline3d_result(document)
     except RuntimeError as exc:
+        # Editing stations can invalidate the stored result before frame lookup.
+        # Show the offending inputs alongside the required rebuild.
+        extent = alignment_station_extent(alignment)
+        for station in stations:
+            error = alignment_range_error(station, extent)
+            if error:
+                diagnostics.append(f"alignment_station_out_of_range: {error}")
         diagnostics.append(f"centerline3d_not_usable: {exc}")
         return diagnostics
 

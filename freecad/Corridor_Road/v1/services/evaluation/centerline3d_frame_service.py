@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass, field
 
 from ...models.result.centerline3d import Centerline3DResult
+from .alignment_evaluation_service import alignment_range_error, alignment_station_extent
 from .centerline3d_source_geometry_service import (
     ARC_FIT_ABSOLUTE_TOLERANCE,
     ARC_FIT_RELATIVE_TOLERANCE,
@@ -69,6 +70,12 @@ class Centerline3DFrameService:
                     source_mode=str(getattr(source_frame, "source_mode", "") or "centerline3d_source_geometry"),
                     diagnostic_rows=tuple(source_diagnostics),
                 )
+        # A stored result can be shorter or longer than the current Alignment.
+        # Never place an out-of-plan section on its first or last chord.
+        if alignment is not None:
+            error = alignment_range_error(active_station, alignment_station_extent(alignment))
+            if error:
+                return _blocked_frame(active_station, "alignment_station_out_of_range", error)
         if result is None:
             return _blocked_frame(
                 active_station,

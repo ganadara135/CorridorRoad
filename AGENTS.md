@@ -6,21 +6,19 @@ This repository contains **Parametric Road**, the CorridorRoad Workbench for Fre
 
 Current baseline:
 
-- public release: `1.1.3`
+- public release: `1.1.4`
 - minimum package compatibility: FreeCAD `1.0.3`
-- recommended and validated runtime: FreeCAD `1.1.1`
-- Python: `3.10+`
+- workspace runtime: FreeCAD `26.3.0` Portable
+- Python: `3.10+` package minimum, `3.13` for local development
 - internal package and command prefix: `Corridor_Road` / `CorridorRoad_`
 
 Required Python executable for this workspace:
 
 ```text
-C:\Program Files\FreeCAD 1.1\bin\python.exe
+C:\FreeCAD\26.3\bin\python.exe
 ```
 
-This installed executable currently provides Python `3.11.14` and successfully
-imports `FreeCAD` and `Part`. Its FreeCAD API reports version `1.1.3` even though
-the installation directory is named `FreeCAD 1.1`.
+Use the bundled Python 3.13, FreeCAD, Part and PySide6 from this portable installation.
 
 The primary v1 workflow is:
 
@@ -206,7 +204,7 @@ All Python commands for this repository must use the FreeCAD-bundled interpreter
 at the following absolute path:
 
 ```text
-C:\Program Files\FreeCAD 1.1\bin\python.exe
+C:\FreeCAD\26.3\bin\python.exe
 ```
 
 Do not invoke `python`, `python3`, `py`, a Windows Store Python alias, a virtual
@@ -215,24 +213,26 @@ also applies to pure-Python contract tests, helper scripts, package inspection,
 formatters, and dependency installation. Using one interpreter everywhere avoids
 ABI, PySide, OpenCascade, and FreeCAD module mismatches.
 
-In PowerShell, invoke the executable with the call operator because its path
-contains spaces:
+In PowerShell, use the call operator and the portable installation:
 
 ```powershell
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" --version
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -c "import FreeCAD, Part; print(FreeCAD.Version())"
+& "C:\FreeCAD\26.3\bin\python.exe" --version
+& "C:\FreeCAD\26.3\bin\python.exe" -c "import FreeCAD, Part; print(FreeCAD.Version())"
 ```
 
 Install or inspect development dependencies through the same interpreter:
 
 ```powershell
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -m pip install -r requirements-dev.txt
+& "C:\FreeCAD\26.3\bin\python.exe" -m pip install --prefix .dev-py313 -r requirements-dev.txt
 ```
 
-Run focused contract tests through the same interpreter:
+The validation scripts load the ignored project-local packages automatically.
+For direct tests from the repository root, initialize the paths in this shell:
 
 ```powershell
-& "C:\Program Files\FreeCAD 1.1\bin\python.exe" -m pytest tests\contracts\v1\path_to_focused_test.py -q
+. .\scripts\freecad_environment.ps1
+$env:FREECAD_BIN = Resolve-FreeCADBin
+& "C:\FreeCAD\26.3\bin\python.exe" -m pytest tests\contracts\v1\path_to_focused_test.py -q
 ```
 
 Development dependencies are listed in `requirements-dev.txt`.
@@ -243,10 +243,9 @@ Check the configured FreeCAD environment with:
 scripts\check_freecad_environment.ps1
 ```
 
-Regression smoke guidance is under `tests/regression/`. Tests needing a GUI may
-still require `FreeCAD.exe` rather than the Python interpreter; follow the
-specific regression script. Do not claim GUI integration validation when only
-headless Python tests ran.
+Run `scripts/run_local_validation.ps1 -Tier Full` for compilation, lint,
+Architecture and all Contracts. Use `FreeCAD.exe` for GUI verification.
+Report GUI results separately from headless Python results.
 
 Where relevant, verify:
 

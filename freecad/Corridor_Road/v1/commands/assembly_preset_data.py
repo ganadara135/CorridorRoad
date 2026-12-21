@@ -6,6 +6,7 @@ from ..models.source.assembly_model import (  # noqa: F401 - cmd_subassembly_edi
     ASSEMBLY_BENCH_MODES,
     ASSEMBLY_DAYLIGHT_MODES,
 )
+from ..models.source.subassembly_definition_presets import SUBASSEMBLY_KIND_DEFINITION_REFS  # noqa: F401
 
 
 DITCH_SHAPES = ("trapezoid", "u", "l", "rectangular", "v", "custom_polyline")
@@ -50,12 +51,6 @@ DITCH_SHAPE_DEFAULTS = {
     "v": {"top_width": "1.600", "depth": "0.400", "invert_offset": "0.800", "inner_slope": "2.000", "outer_slope": "2.000"},
     "custom_polyline": {"section_points": "0,0,inner_edge;0.5,-0.4,invert;1.0,0,outer_edge"},
 }
-
-SUBASSEMBLY_KIND_DEFINITION_REFS = {
-    "sidewalk": "subassembly-definition:sidewalk-basic",
-    "ditch": "subassembly-definition:ditch-trapezoid",
-}
-
 
 ASSEMBLY_PRESETS = {
     "Basic Road": {

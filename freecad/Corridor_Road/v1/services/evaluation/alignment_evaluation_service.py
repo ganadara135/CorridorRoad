@@ -29,6 +29,30 @@ class AlignmentStationResult:
 _STATION_TOLERANCE = 1.0e-6
 
 
+def alignment_station_extent(alignment: AlignmentModel) -> tuple[float, float] | None:
+    elements = getattr(alignment, "geometry_sequence", None)
+    if not elements:
+        return None
+    limits = [float(value) for element in elements for value in (element.station_start, element.station_end)]
+    return min(limits), max(limits)
+
+
+def alignment_range_error(station: float, extent: tuple[float, float] | None) -> str:
+    """Check the plan limits using the same rounding allowance as element lookup."""
+    if extent is None:
+        return ""
+    start, end = extent
+    if start - _STATION_TOLERANCE <= station <= end + _STATION_TOLERANCE:
+        return ""
+    # Show extra decimals only when millimetre rounding would hide the violation.
+    precision = 9 if round(start, 3) <= round(station, 3) <= round(end, 3) else 3
+    return (
+        f"STA {station:.{precision}f} is outside the Alignment range "
+        f"[{start:.{precision}f}, {end:.{precision}f}]. "
+        "Correct the station or extend the Alignment."
+    )
+
+
 def _wrapped(angle: float) -> float:
     """An angle difference brought into (-pi, pi]."""
 
@@ -50,7 +74,8 @@ class AlignmentEvaluationService:
             return AlignmentStationResult(
                 station=station,
                 status="out_of_range",
-                notes="Station is outside the alignment geometry sequence.",
+                notes=alignment_range_error(station, alignment_station_extent(alignment))
+                or "Station is outside the alignment geometry sequence.",
             )
 
         sample = self._sample_element(element, station)

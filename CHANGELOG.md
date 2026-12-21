@@ -9,6 +9,18 @@ The format is based on Keep a Changelog, and this project uses Semantic Versioni
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-21
+
+### Fixed
+- Full Set Road resolves sidewalk and trapezoidal ditch definitions on both sides. Cross Section separates labels and width cells as the view changes.
+- Applied Sections rejects stations outside known Alignment limits and reports the offending values even when the stored 3D Centerline is stale. Stations within the Alignment but beyond the Profile keep their plan position and use the nearest profile elevation with a warning.
+- New sample profiles match the Alignment extent and preserve the sample grades.
+- Daylight surfaces can reconnect clipped inner slopes to verified terrain hits on tight curves. If the surface would fold or cross a design boundary, the original clip remains and a diagnostic identifies the affected run.
+
+### Development
+- Validated on FreeCAD 26.3 Portable with Python 3.13 and PySide6. The minimum package versions remain FreeCAD 1.0.3 and Python 3.10.
+- Retired three standalone smoke suites. Full local validation runs compilation, lint, Architecture and Contracts.
+
 ## [1.1.3] - 2026-11-23
 
 ### Added

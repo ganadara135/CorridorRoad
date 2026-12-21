@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 from ...models.result.applied_section import (
     AppliedSection,
@@ -26,6 +27,10 @@ from ...models.source.assembly_model import (
     subassembly_bench_validation_messages,
 )
 from ...models.source.subassembly_definition_model import SubassemblyDefinition, SubassemblyLibrary
+from ...models.source.subassembly_definition_presets import (
+    SUBASSEMBLY_KIND_DEFINITION_REFS,
+    subassembly_definition_library_from_preset,
+)
 from ...models.source.subassembly_preset_model import SubassemblyPreset, SubassemblyPresetLibrary
 from ...models.source.drainage_model import DitchRun, DrainageModel
 from ...models.source.intersection_model import IntersectionModel
@@ -1921,6 +1926,13 @@ def _subassembly_with_definition_parameters(
     if definition is not None:
         for key, value in _definition_default_parameters(definition).items():
             parameters.setdefault(key, value)
+    if definition is not None and not subassembly_libraries:
+        # Implicit starter references must preserve authored section dimensions.
+        parameters["material"] = subassembly.material
+        if definition.kind == "sidewalk":
+            parameters.update(width=subassembly.width, slope=subassembly.slope * 100.0, thickness=subassembly.thickness)
+        elif definition.kind == "ditch":
+            parameters["top_width"] = subassembly.width
     parameters.update(dict(getattr(subassembly, "parameters", {}) or {}))
     parameters.update(dict(getattr(subassembly, "parameter_overrides", {}) or {}))
     return replace(
@@ -2083,7 +2095,15 @@ def _definition_subassembly_evaluation(
             continue
         side = str(getattr(result_row, "side", "") or "center").strip().lower()
         definition_ref = str(getattr(source_row, "definition_ref", "") or "").strip()
-        if not definition_ref:
+        # Native road rows already emitted the sidewalk and ditch geometry.
+        # Starter definitions supply parameters only. Adding expression links
+        # here would create a second surface strip along the same boundary.
+        native_starter = (
+            not subassembly_libraries
+            and definition_ref == SUBASSEMBLY_KIND_DEFINITION_REFS.get(source_row.kind)
+            and _definition_by_ref(subassembly_libraries, definition_ref) is not None
+        )
+        if not definition_ref or native_starter:
             if side in placement_by_side:
                 start_offset, start_z_delta = placement_by_side[side]
                 placement_by_side[side] = (
@@ -2309,10 +2329,18 @@ def _subassembly_side_direction(side: str) -> float:
     return -1.0 if str(side or "").strip().lower() == "right" else 1.0
 
 
+@lru_cache(maxsize=1)
+def _starter_definitions() -> SubassemblyLibrary:
+    # Read-only defaults shared across stations, never persisted into the document.
+    return subassembly_definition_library_from_preset("Starter Road Primitives")
+
+
 def _definition_by_ref(libraries: list[SubassemblyLibrary], definition_ref: str) -> SubassemblyDefinition | None:
     ref = str(definition_ref or "").strip()
     if not ref:
         return None
+    if not libraries and ref in SUBASSEMBLY_KIND_DEFINITION_REFS.values():
+        return _starter_definitions().definition_by_id(ref)
     for library in list(libraries or []):
         definition = library.definition_by_id(ref)
         if definition is not None:
